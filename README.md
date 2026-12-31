@@ -7,7 +7,7 @@ OWD de almacén del CD Villavicencio. Página: https://cpedrazapa-boop.github.io
 **Metas del mes.** `asignacion/asignacion_ol.xlsx`:
 
 - Hoja `METAS`: NOMBRE · PROCESO A CARGO · ASIGNADAS · MES · AÑO · CD (formato de "Calendarización OWD").
-- Hoja `PERSONAS` (opcional): MES · AÑO · CD · LÍDER · PROCESO · PERSONA · CARGO.
+- Hoja `PERSONAS` (opcional): MES · AÑO · CD · LÍDER · PROCESO · PERSONA · CARGO · SEMANA.
 
 Cada mes se agregan filas; no se borran las anteriores. El repositorio es público: nunca subir cédulas, salarios, teléfonos ni PIN.
 

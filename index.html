@@ -747,9 +747,10 @@ function mesTieneMetas(d,Y,M){return (d.cal||[]).some(c=>num(c.ano||c.anio)===Y&
 function mesActivo(d){
   const sel=MES_SEL||CONFIG.MES;if(sel){const [y,m]=sel.split("-").map(Number);return [y,m-1,false]}
   const L=mesesDisp(d);if(!L.length){const n=new Date();return [n.getFullYear(),n.getMonth(),false]}
-  let k=L[L.length-1];const conMetas=L.filter(x=>mesTieneMetas(d,Math.floor(x/12),x%12));
+  const hoyK=(n=>n.getFullYear()*12+n.getMonth())(new Date()),LA=L.filter(x=>x<=hoyK),LL=LA.length?LA:L; // en automático no se adelanta a meses futuros (se ven con ▶)
+  let k=LL[LL.length-1];const conMetas=LL.filter(x=>mesTieneMetas(d,Math.floor(x/12),x%12));
   const sinMetas=!mesTieneMetas(d,Math.floor(k/12),k%12)&&conMetas.length;if(sinMetas)k=conMetas[conMetas.length-1];
-  return [Math.floor(k/12),k%12,sinMetas?L[L.length-1]:false];
+  return [Math.floor(k/12),k%12,sinMetas?LL[LL.length-1]:false];
 }
 function render(){
   const d=DATA; if(!d)return;
@@ -1350,7 +1351,7 @@ $("#v-rut").addEventListener("click",e=>{const t=e.target.closest("td.nm[data-ru
 
 /* Si se publica una versión nueva del tablero, las pantallas que lo tienen abierto se recargan solas
    (antes solo se actualizaban los datos y el código viejo seguía corriendo hasta un Ctrl+F5). */
-const APP_VER="2026-12-30-ol2";
+const APP_VER="2026-12-30-ol3";
 async function revisarVersion(){
   if(!location.protocol.startsWith("http"))return;
   try{const r=await fetch(location.pathname+"?ver="+Date.now(),{cache:"no-store"});if(!r.ok)return;
@@ -1475,12 +1476,12 @@ async function asigLeer(buf,fname){
     const A=X.utils.sheet_to_json(wb.Sheets[sh],{header:1,defval:"",raw:true});
     const hi=A.slice(0,15).findIndex(r=>{const h=r.map(norm);return h.some(c=>/^proceso( a cargo)?$/.test(c))&&h.some(c=>/^(asignadas|meta|persona)$/.test(c))});if(hi<0)continue;
     const H=A[hi].map(norm),ix=re=>H.findIndex(h=>re.test(h));
-    const cEv=ix(/^(nombre|lider|evaluador)$/),cPro=ix(/^proceso( a cargo)?$/),cMeta=ix(/^(asignadas|meta)$/),cPer=ix(/^persona$/),cMes=ix(/^mes$/),cAno=ix(/^(ano|anio)$/),cCd=ix(/^(cd|agencia)$/),cCar=ix(/^cargo$/);
+    const cEv=ix(/^(nombre|lider|evaluador)$/),cPro=ix(/^proceso( a cargo)?$/),cMeta=ix(/^(asignadas|meta)$/),cPer=ix(/^persona$/),cMes=ix(/^mes$/),cAno=ix(/^(ano|anio)$/),cCd=ix(/^(cd|agencia)$/),cCar=ix(/^cargo$/),cSem=ix(/^semana$/);
     if(cEv<0||cMes<0)continue;
     for(const r of A.slice(hi+1)){
       const ev=sp(r[cEv]),p=sp(r[cPro]),per=cPer>=0?sp(r[cPer]):"",m=cMeta>=0?num(r[cMeta]):0;
       if(!ev||!p||(cPer>=0?!per:m<=0))continue;
-      out.push({cd:asigCdNombre(cCd>=0?r[cCd]:"")||asigCdNombre(fname),mes:asigMes(r[cMes]),ano:cAno>=0?num(r[cAno]):0,evaluador:ev,proceso:procOL(p),meta:per?"":m,evaluado:per,cargo:cCar>=0?sp(r[cCar]):""});
+      out.push({cd:asigCdNombre(cCd>=0?r[cCd]:"")||asigCdNombre(fname),mes:asigMes(r[cMes]),ano:cAno>=0?num(r[cAno]):0,evaluador:ev,proceso:procOL(p),meta:per?"":m,evaluado:per,cargo:cCar>=0?sp(r[cCar]):"",semana:cSem>=0?sp(r[cSem]):""});
     }
   }
   return out.filter(r=>r.mes&&r.cd!=="DC Yopal"); // este tablero es solo de Villavicencio
@@ -1576,7 +1577,7 @@ function renderPend(){
   const K=(cd,ev,pr)=>[cd,norm(ev),norm(pr)].join("|");
   const R=new Map();
   (d.cal||[]).filter(delMes).forEach(c=>R.set(K(c.cd,c.nombre,c.proceso_a_cargo),{cd:c.cd,ev:c.nombre,pr:c.proceso_a_cargo,meta:c.meta,per:[],ej:[]}));
-  (d.crono||[]).filter(r=>delMes(r)&&r.evaluado).forEach(r=>{const o=R.get(K(r.cd,r.evaluador,r.proceso));if(o)o.per.push({n:r.evaluado,cargo:r.cargo,e:null})});
+  (d.crono||[]).filter(r=>delMes(r)&&r.evaluado).forEach(r=>{const o=R.get(K(r.cd,r.evaluador,r.proceso));if(o)o.per.push({n:r.evaluado,cargo:r.cargo,w:r.semana,e:null})});
   const cds=new Set([...R.values()].map(r=>r.cd)),lids=new Set([...R.values()].map(r=>r.cd+"|"+norm(r.ev))),FU=[];
   P_HAYMETA=R.size>0;
   for(const e of EV){if(!cds.has(e.agencia))continue;
@@ -1609,7 +1610,7 @@ function renderPend(){
   if(P_VISTA==="fuera"){renderFuera(FU,fd);return}
   $("#pthead").innerHTML=`<tr><th>Líder</th><th>Proceso</th><th class="c">Ejecutadas</th><th>Personas</th><th class="f">Faltan</th></tr>`;
   $("#ptit").textContent=`OWD por líder y proceso · ${rows.length} ${P_SOLO?"con pendientes":"asignaciones"}`;
-  const pers=r=>r.per.length?r.per.map(p=>p.e?`<span class="ch okc"><i></i>✓ ${esc(nomCorto(p.n))} · ${fd(p.e.fecha)}</span>`:`<span class="ch ${r.falta?"pend":"opt"}" title="${esc(p.n)}">○ ${esc(nomCorto(p.n))}</span>`).join("")
+  const pers=r=>r.per.length?r.per.map(p=>p.e?`<span class="ch okc"><i></i>✓ ${esc(nomCorto(p.n))} · ${fd(p.e.fecha)}</span>`:`<span class="ch ${r.falta?"pend":"opt"}" title="${esc(p.n)}">○ ${esc(nomCorto(p.n))}${p.w?" · Sem "+esc(p.w):""}</span>`).join("")
     :r.ej.map(e=>`<span class="ch okc" title="${esc(e.evaluado)}"><i></i>✓ ${esc(nomCorto(e.evaluado))} · ${fd(e.fecha)}</span>`).join("")||`<span style="color:var(--mut)">—</span>`;
   $("#pbody").innerHTML=rows.length?rows.map(r=>`<tr><td class="n"><b>${esc(nomCorto(r.ev))}</b><small>${esc(short(r.cd))}</small></td><td>${esc(r.pr)}</td><td class="c">${r.ej.length} de ${r.meta}</td><td><div class="opc">${pers(r)}</div></td><td class="f" style="color:${r.falta?"var(--bad)":"var(--ok)"}">${r.falta||"✓"}</td></tr>`).join("")
     :`<tr><td colspan="5"><div class="empty">${tot?"Nada pendiente con este filtro 🎉":"Este mes no tiene metas cargadas — usa ⬆ Cargar asignación"}</div></td></tr>`;
