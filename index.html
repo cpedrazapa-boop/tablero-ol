@@ -525,7 +525,7 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
       <div class="panel"><h2>Líderes al 100%</h2><div class="v" id="pk2" style="color:var(--ok)">–</div><div class="s" id="pk2s"></div></div>
       <div class="panel"><h2>Líderes con pendientes</h2><div class="v" id="pk3" style="color:var(--bad)">–</div><div class="s" id="pk3s"></div></div>
       <div class="panel"><h2>OWD pendientes</h2><div class="v" id="pk4" style="color:var(--warn)">–</div><div class="s" id="pk4s"></div></div>
-      <div class="ctl"><button id="pSolo" class="on">Solo pendientes</button><button id="pFue" title="OWD hechas sin estar en las metas o personas asignadas">⚠ Fuera de plan</button><button id="pXl" title="Descargar la lista en Excel">⬇ Descargar Excel</button><input id="pBus" placeholder="Buscar líder, proceso o persona…"><button id="pAsig" title="Subir el Excel de Calendarización OWD (solo para este navegador)">⬆ Cargar asignación</button><input type="file" id="pAsigF" accept=".xlsx,.xls" hidden><button id="pAsigQ" style="display:none" title="Dejar de usar el archivo cargado en este equipo">✕ Quitar archivo cargado</button></div>
+      <div class="ctl"><button id="pSolo" class="on">Solo pendientes</button><button id="pFue" title="OWD hechas sin estar en las metas o personas asignadas">⚠ Fuera de plan</button><button id="pXl" title="Descargar la lista en Excel">⬇ Descargar pendientes</button><button id="pCal">⬇ Calendarización</button><input id="pBus" placeholder="Buscar líder, proceso o persona…"><button id="pAsig" title="Subir el Excel de Calendarización OWD (solo para este navegador)">⬆ Cargar asignación</button><input type="file" id="pAsigF" accept=".xlsx,.xls" hidden><button id="pAsigQ" style="display:none" title="Dejar de usar el archivo cargado en este equipo">✕ Quitar archivo cargado</button></div>
     </div>
     <div class="panel"><h2 id="ptit">OWD por líder y proceso</h2>
       <div class="ptw"><table class="pt"><thead id="pthead"></thead><tbody id="pbody"></tbody></table></div>
@@ -1351,7 +1351,7 @@ $("#v-rut").addEventListener("click",e=>{const t=e.target.closest("td.nm[data-ru
 
 /* Si se publica una versión nueva del tablero, las pantallas que lo tienen abierto se recargan solas
    (antes solo se actualizaban los datos y el código viejo seguía corriendo hasta un Ctrl+F5). */
-const APP_VER="2026-12-30-ol3";
+const APP_VER="2026-12-30-ol4";
 async function revisarVersion(){
   if(!location.protocol.startsWith("http"))return;
   try{const r=await fetch(location.pathname+"?ver="+Date.now(),{cache:"no-store"});if(!r.ok)return;
@@ -1606,7 +1606,7 @@ function renderPend(){
   if(P_BUS){const q=norm(P_BUS);rows=rows.filter(r=>[r.ev,r.pr,...r.per.map(p=>p.n)].some(v=>norm(v).includes(q)))}
   rows.sort((a,b)=>a.cd.localeCompare(b.cd)||a.ev.localeCompare(b.ev)||b.falta-a.falta||a.pr.localeCompare(b.pr));
   P_ROWS=rows;P_MES=`${Y}-${String(M+1).padStart(2,"0")}`;
-  try{asigEstado()}catch(e){}
+  try{asigEstado();calBoton()}catch(e){}
   if(P_VISTA==="fuera"){renderFuera(FU,fd);return}
   $("#pthead").innerHTML=`<tr><th>Líder</th><th>Proceso</th><th class="c">Ejecutadas</th><th>Personas</th><th class="f">Faltan</th></tr>`;
   $("#ptit").textContent=`OWD por líder y proceso · ${rows.length} ${P_SOLO?"con pendientes":"asignaciones"}`;
@@ -1626,6 +1626,43 @@ function descargarPend(){
     hoja(res,P_SOLO?"Pendientes":"Por líder y proceso");hoja(fu,"Fuera de plan");
     X.writeFile(wb,`OWD_OL_${P_SOLO?"pendientes":"asignadas"}${ag}_${P_MES}.xlsx`)}).catch(e=>alert(e.message));
 }
+/* ===== ⬇ Calendarización: Excel con la asignación completa del mes que está en pantalla ===== */
+// versión del lector de Excel que permite colores; si no carga, se usa la normal (mismo contenido, sin formato)
+let XEST=null;
+function xlsxEstilo(){return XEST=XEST||new Promise(ok=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js";sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{XEST=null;ok(xlsxLib())};document.head.appendChild(sc)})}
+function calBoton(){const b=$("#pCal");if(!b||!DATA)return;const [Y,M]=mesActivo(DATA),hay=mesTieneMetas(DATA,Y,M);
+  b.textContent=`⬇ Calendarización ${MESES[M]}`;b.disabled=!hay;b.style.opacity=hay?"":".45";b.title=hay?`Descargar en Excel la calendarización de ${MESES[M]} ${Y}. Con ◀ ▶ junto al mes eliges otro.`:`${MESES[M]} ${Y} no tiene metas cargadas`}
+async function descargarCal(){
+  const [Y,M]=mesActivo(DATA),del=r=>num(r.mes)===M+1&&num(r.ano)===Y&&(AG==="Todas"||r.cd===AG);
+  const cal=(DATA.cal||[]).filter(r=>del(r)&&r.meta>0),per=(DATA.crono||[]).filter(r=>del(r)&&r.evaluado);
+  if(!cal.length){alert(`${MESES[M]} ${Y} no tiene metas cargadas`);return}
+  const X=await xlsxEstilo(),wb=X.utils.book_new(),tit=s=>String(s||"").toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase()),sem=per.some(r=>r.semana);
+  const orden=[...new Set(cal.map(c=>c.nombre))],pos=n=>orden.findIndex(x=>norm(x)===norm(n));
+  // por líder: una fila por persona, con los procesos que se le evalúan
+  const G=new Map();
+  for(const r of per){const k=[norm(r.evaluador),r.semana||"",norm(r.evaluado)].join("|");if(!G.has(k))G.set(k,{l:r.evaluador,w:r.semana||"",p:r.evaluado,c:r.cargo||"",x:[]});G.get(k).x.push(r.proceso)}
+  const F=[...G.values()].map(g=>({...g,n:g.x.length,x:g.x.sort().join(" + ")}));
+  for(const c of cal){const n=per.filter(r=>norm(r.evaluador)===norm(c.nombre)&&r.proceso===c.proceso_a_cargo).length; // metas sin persona definida
+    if(n<c.meta)F.push({l:c.nombre,w:"",p:"(sin persona definida)",c:"",x:c.proceso_a_cargo,n:c.meta-n})}
+  F.sort((a,b)=>pos(a.l)-pos(b.l)||(num(a.w)||9)-(num(b.w)||9)||a.p.localeCompare(b.p));
+  const tot=cal.reduce((a,c)=>a+c.meta,0),fila=f=>[tit(f.l),...(sem?[num(f.w)||""]:[]),f.p[0]==="("?f.p:tit(f.p),tit(f.c),f.x,f.n];
+  const cab=["Líder",...(sem?["Semana"]:[]),"Persona a evaluar","Cargo","Procesos","OWD"],w1=[36,...(sem?[10]:[]),38,28,48,8];
+  const A1=[[`Calendarización OWD ${MESES[M]} ${Y} · Operador logístico Villavicencio`],[`${tot} OWD · ${orden.length} líderes`+(sem?" · Semana 1: 1 al 7 · Semana 2: 8 al 14 · Semana 3: 15 al 21":"")],[],cab,...F.map(fila),["Total",...Array(cab.length-2).fill(""),F.reduce((a,f)=>a+f.n,0)]];
+  const A2=[["NOMBRE","PROCESO A CARGO","ASIGNADAS","MES","AÑO","CD"],...cal.map(c=>[c.nombre,c.proceso_a_cargo,c.meta,M+1,Y,c.cd])];
+  const A3=[["MES","AÑO","CD","LÍDER","PROCESO","PERSONA","CARGO","SEMANA"],...per.map(r=>[M+1,Y,r.cd,r.evaluador,r.proceso,r.evaluado,r.cargo||"",num(r.semana)||""])];
+  const hoja=(A,nom,w,h)=>{const s=X.utils.aoa_to_sheet(A),fin=A.length-1-(h?1:0);s["!cols"]=w.map(wch=>({wch}));s["!autofilter"]={ref:X.utils.encode_range({s:{r:h,c:0},e:{r:fin,c:w.length-1}})};
+    let par=false;A.forEach((f,r)=>{if(h&&r>h&&f[0]!==A[r-1][0])par=!par;for(let c=0;c<w.length;c++){const a=X.utils.encode_cell({r,c});if(!s[a]){if(r<h)continue;s[a]={t:"s",v:""}}
+      const st={font:{name:"Arial",sz:10},alignment:{vertical:"center"}};
+      if(r>=h&&(typeof A[h+1][c]==="number"))st.alignment.horizontal="center";
+      if(r===h){st.font={name:"Arial",sz:10,bold:true,color:{rgb:"FFFFFF"}};st.fill={fgColor:{rgb:"1F3A5F"}}}
+      else if(h&&r===0)st.font={name:"Arial",sz:14,bold:true};
+      else if(h&&r>h){if(r===A.length-1||c===0)st.font.bold=true;if(par&&r<A.length-1)st.fill={fgColor:{rgb:"EEF2F7"}}}
+      s[a].s=st}});
+    X.utils.book_append_sheet(wb,s,nom)};
+  hoja(A1,"Por líder",w1,3);hoja(A2,"Calendarización OWD",[38,28,12,8,8,18],0);if(per.length)hoja(A3,"PERSONAS",[7,8,18,38,26,40,28,10],0);
+  X.writeFile(wb,`Calendarizacion_OWD_OL_${MESES[M]}_${Y}.xlsx`);
+}
+$("#pCal").onclick=async e=>{e.stopPropagation();touch();try{await descargarCal()}catch(x){console.error(x);alert("No se pudo crear el Excel: "+(x.message||x))}};
 $("#pAsig").onclick=e=>{e.stopPropagation();touch();$("#pAsigF").click()};
 $("#pAsigF").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)asigSubir(f)};
 $("#pAsigQ").onclick=async e=>{e.stopPropagation();if(!confirm("¿Dejar de usar el archivo cargado en este equipo?"))return;try{localStorage.removeItem(ASIG_LS)}catch(_){}await refresh()};
