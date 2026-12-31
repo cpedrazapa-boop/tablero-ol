@@ -538,8 +538,8 @@ footer{font-size:calc(.8*var(--u));color:var(--mut);display:flex;justify-content
     <p>Para que el botón ⚡ arranque la actualización sin entrar a GitHub, este equipo necesita un <b>token de GitHub</b>. Se guarda <b>solo en este navegador</b>; no se sube a ningún lado.</p>
     <ol>
       <li>Abre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → crear token (fine-grained)</a>.</li>
-      <li><b>Token name:</b> tablero-ol · <b>Expiration:</b> la que quieras (ej. 1 año).</li>
-      <li><b>Repository access:</b> <i>Only select repositories</i> → <b>tablero-ol</b>.</li>
+      <li><b>Token name:</b> tablero-uc · <b>Expiration:</b> la que quieras (ej. 1 año).</li>
+      <li><b>Repository access:</b> <i>Only select repositories</i> → <b>tablero-uc</b>.</li>
       <li><b>Permissions → Repository permissions → Actions:</b> <i>Read and write</i>. Nada más.</li>
       <li><b>Generate token</b>, cópialo (empieza por <code>github_pat_</code>) y pégalo aquí:</li>
     </ol>
@@ -562,7 +562,7 @@ const CONFIG = {
   S5CAL_URL: "",  // pestaña 5S Calendarizacion (asignadas por responsable y subárea)
   S5_URL:   "",   // pestaña 5S Ejecucion (reporte 5S del mes, columnas A–W)   // pestaña 5S
   CRONO_URL:"", // pestaña Cronograma OWD (a quién evalúa cada líder)
-  REPO_DATA:"", // los datos salen solo de cpedrazapa-boop/tablero-ol
+  REPO_DATA:"", // los datos salen de cpedrazapa-boop/tablero-uc
   REPO_FRESCO_H:3, // si una fuente de Arvolution tiene más de 3 h sin actualizar, se usa la hoja de Google
   ACC_URL:  "",   // pestaña Acciones (acciones DPO Evolution del año, Villavicencio + Yopal)
   ACC_REFRESH_MIN: 30,    // las acciones pesan más: se releen cada 30 min
@@ -651,11 +651,11 @@ function itemsTo5S(items){
 async function get(url,ms){const ac=ms?new AbortController():null,t=ac?setTimeout(()=>ac.abort(),ms):0;try{const r=await fetch(url+(url.includes("?")?"&":"?")+"_="+Date.now(),{cache:"no-store",signal:ac?ac.signal:undefined});if(!r.ok)throw new Error("HTTP "+r.status);return await r.text()}finally{clearTimeout(t)}}
 // Datos publicados por GitHub Actions en data/. Se leen primero desde el MISMO sitio del tablero (github.io),
 // que funciona aunque la red bloquee Google o raw.githubusercontent.com; luego desde raw.githubusercontent.com.
-// Datos de Arvolution: salen solo de este repositorio (tablero-ol). GitHub Actions los actualiza cada 15 min
-// con el usuario de Arvolution guardado en los secretos; el botón ⚡ (con token) lo corre al instante.
+// Datos de Arvolution: se leen del repositorio tablero-uc, que los descarga cada 15 min (este tablero no usa claves).
+// Si tablero-uc se pausa, cambia de nombre o se vuelve privado, este tablero deja de actualizarse.
 // Al leer se pide la última versión exacta (commit) para saltar la caché de raw.githubusercontent.
-const REPO_PROPIO="https://raw.githubusercontent.com/cpedrazapa-boop/tablero-ol/main/data/";
-const ACTIONS_URL="https://github.com/cpedrazapa-boop/tablero-ol/actions/workflows/arvolution.yml";
+const REPO_PROPIO="https://raw.githubusercontent.com/cpedrazapa-boop/tablero-uc/main/data/";
+const ACTIONS_URL="https://github.com/cpedrazapa-boop/tablero-uc/actions/workflows/arvolution.yml";
 let REPO_ORDEN=[REPO_PROPIO],REPO_FIJO={};
 const REPO_BASES=()=>REPO_ORDEN.map(b=>REPO_FIJO[b]||b);
 async function repoSha(base){
@@ -693,7 +693,7 @@ async function loadData(){
   // Las metas por evaluador = cuántas personas tiene asignadas en cada proceso. Ya no se usa Google Sheets.
   await repoEstado();
   const EJ=await fuente("owd","owd_ejecucion.csv","");
-  const EVD=itemsToEvals(EJ.rows);
+  const EVD=itemsToEvals(EJ.rows.filter(r=>norm(r.pillar)==="warehouse"&&/villavicencio/i.test(r.agencia))); // solo almacén de Villavicencio
   let crono=[],cal=[],asigTxt=" · asignación: sin cargar";
   try{const A=await asigCargar(EVD.evals);if(A&&A.rows.length){crono=A.rows;cal=metasDeAsig(A.rows);asigTxt=` · metas y asignación: ${A.de}`}}catch(e){console.warn("asignación",e)}
   return {cal,...EVD,s5:[],s5ev:[],s5cal:[],crono,src:`OWD: ${EJ.de}${asigTxt}`};
@@ -1350,7 +1350,7 @@ $("#v-rut").addEventListener("click",e=>{const t=e.target.closest("td.nm[data-ru
 
 /* Si se publica una versión nueva del tablero, las pantallas que lo tienen abierto se recargan solas
    (antes solo se actualizaban los datos y el código viejo seguía corriendo hasta un Ctrl+F5). */
-const APP_VER="2026-12-30-ol1";
+const APP_VER="2026-12-30-ol2";
 async function revisarVersion(){
   if(!location.protocol.startsWith("http"))return;
   try{const r=await fetch(location.pathname+"?ver="+Date.now(),{cache:"no-store"});if(!r.ok)return;
@@ -1632,8 +1632,8 @@ $("#pXl").onclick=e=>{e.stopPropagation();touch();descargarPend()};
 $("#forzar").onclick=async e=>{e.stopPropagation();const b=$("#forzar");b.classList.add("girando");$("#upd").textContent="Actualizando…";REPO_FORZAR=true;try{await refresh()}finally{REPO_FORZAR=false;b.classList.remove("girando")}};
 /* ===== ⚡ Actualizar desde Arvolution sin entrar a GitHub =====
    Usa un token de GitHub guardado SOLO en este navegador (localStorage), nunca en el repositorio.
-   Permiso mínimo: token "fine-grained" solo para el repo tablero-ol con Actions = Read and write. */
-const GH_REPO="cpedrazapa-boop/tablero-ol",GH_WF="arvolution.yml",GH_LS="tablero_ol_gh_token";
+   Permiso mínimo: token "fine-grained" solo para el repo tablero-uc con Actions = Read and write. */
+const GH_REPO="cpedrazapa-boop/tablero-uc",GH_WF="arvolution.yml",GH_LS="tablero_ol_gh_token";
 const ghTok=()=>{try{return localStorage.getItem(GH_LS)||""}catch(e){return ""}};
 async function gh(path,opt={}){return fetch("https://api.github.com/repos/"+GH_REPO+path,{...opt,cache:"no-store",headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",Authorization:"Bearer "+ghTok(),...(opt.headers||{})}})}
 let RAYO_ON=false;

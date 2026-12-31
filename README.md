@@ -2,7 +2,7 @@
 
 OWD de almacén del CD Villavicencio. Página: https://cpedrazapa-boop.github.io/tablero-ol/
 
-**Datos.** `.github/workflows/arvolution.yml` descarga el reporte OWD de Arvolution cada 15 min (5:00 a. m. a 10:00 p. m.) y guarda solo los procesos de almacén de Villavicencio en `data/`. Necesita los secretos `ARVOLUTION_EMAIL` y `ARVOLUTION_PASSWORD`. No editar `data/` a mano.
+**Datos.** La página lee el reporte OWD que descarga cada 15 min el repositorio `tablero-uc` y muestra solo los procesos de almacén de Villavicencio. Aquí no hay claves ni procesos automáticos. Si `tablero-uc` se pausa, cambia de nombre o se vuelve privado, este tablero deja de actualizarse.
 
 **Metas del mes.** `asignacion/asignacion_ol.xlsx`:
 
